@@ -1,3 +1,69 @@
+# Diesel Pilot (V1.9.0 Big Fork) 🔥
+
+A full-featured, open-source ESP32-based controller for Chinese Diesel Heaters (Webasto clones). 
+This firmware intercepts, decodes, and mimics the 433MHz RF signals between the heater and its remote, bridging your heater to your local network and **Home Assistant**.
+
+## ✨ Key Features
+
+* **Home Assistant Auto-Discovery:** Zero YAML configuration. The device automatically populates as a fully featured `Climate` (Thermostat) entity in HA.
+* **Native Thermostat Control:** Support for `Auto` (Target Temperature) and `Heat` (Manual H1-H6 gears via Presets) directly from a single HA Climate card.
+* **Auto-Off Hardware Timer:** Set a duration (30-360 minutes). The ESP32 will actively count down and safely shut down your heater, showing the live remaining time in HA.
+* **Temperature Smoothing:** Built-in 60-second Simple Moving Average (SMA) filter eliminates jumping, noisy temperature spikes typical of cheap Chinese thermistors.
+* **Smart NVM Memory:** Remembers your last valid temperature setpoint to prevent the UI from glitching to 0°C on reboot or signal loss.
+* **Optimistic UI Blocking:** Prevents command-spamming by locking the Home Assistant UI while waiting for the heater's physical RF acknowledgment.
+* **Advanced OLED Support:** Features screen burn-in protection (floating text), auto-dimming after 10 minutes of inactivity, and remote brightness control via MQTT.
+* **Over-The-Air (OTA) Updates:** Flash new firmware updates wirelessly over your local network.
+
+## 🛠️ Hardware Requirements
+
+*   **Microcontroller:** Seeed Studio XIAO ESP32S3 (or any other ESP32 variant, requires pinout adjustment)
+*   **RF Module:** CC1101 Wireless Transceiver Module (433 MHz)
+*   **Display:** I2C OLED Display (SSD1306 or SH1106)
+
+## 📌 Pinout (Seeed Studio XIAO ESP32S3)
+
+| CC1101 Pin | XIAO ESP32S3 Pin | Function |
+| :--- | :--- | :--- |
+| SCK | 7 (D8) | SPI Clock |
+| MISO | 8 (D9) | SPI MISO |
+| MOSI | 9 (D10) | SPI MOSI |
+| SS/CSN | 3 (D2) | SPI Chip Select |
+| GDO2 | 4 (D3) | Digital Input |
+
+| OLED Pin | XIAO ESP32S3 Pin | Function |
+| :--- | :--- | :--- |
+| SDA | 5 (D4) | I2C Data |
+| SCL | 6 (D5) | I2C Clock |
+
+## 📡 Supported Protocols
+
+*   **V1 ("Sun" Controller):** Blue screen, black remote with a "Sun" icon. *(Note: Extensive decoding and ambient temperature calibration for this specific protocol has been added in v1.9.0).*
+*   **V2 (Standard):** Classic 433MHz Chinese diesel heaters.
+
+## 🚀 Installation & Setup
+
+1. **Flash the Firmware:** Compile and flash the `.ino` file using PlatformIO or Arduino IDE.
+2. **First Boot (AP Mode):** The ESP32 will create a WiFi Access Point named `Diesel-Pilot` (Password: `12345678`).
+3. **Network Configuration:** Connect to the AP, open your browser, and navigate to the router's IP to enter your home WiFi credentials and MQTT broker details.
+4. **Pairing:** 
+   * Use the Web GUI to initiate the pairing process.
+   * Put your heater into pairing mode (usually by holding a specific button combination on the physical LCD panel until it displays "HFA" or "P1").
+   * The ESP32 will send the pairing sequence and lock onto the heater's address.
+5. **Home Assistant:** Once connected to MQTT, the heater will automatically appear in your Home Assistant Devices list under the MQTT integration.
+
+## 🏠 Home Assistant Integration
+
+This firmware keeps your HA dashboard exceptionally clean by using `entity_category`. 
+* **Main Dashboard:** You will only see the `Climate` (Thermostat) entity, the `Auto-Off Timer` controls, the `Task Status` text sensor, and essential temperature/voltage readings.
+* **Configuration / Diagnostics:** Raw override buttons (Up, Down, Power), display brightness controls, and network diagnostics (IP, Signal Strength, MAC) are neatly tucked away in the device's diagnostic menu.
+
+## ⚠️ Disclaimer
+*This project is not affiliated with any diesel heater manufacturer. Use this software and custom hardware at your own risk. Never leave a running diesel heater completely unattended without proper physical safety mechanisms (CO detectors, proper ventilation, etc.).*
+
+
+
+
+
 # 🌐 Language / Język
 
 **[🇬🇧 English](#english)** | **[🇵🇱 Polski](#polish)**
