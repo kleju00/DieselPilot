@@ -1028,7 +1028,7 @@ void publishDiscovery() {
 
     // ── GŁÓWNA ENCJA TERMOSTATU ──
     topic = "homeassistant/climate/" + deviceName + "/thermostat/config";
-    payload = "{\"name\":\"Diesel Heater\",\"unique_id\":\"" + deviceName + "_climate\",\"current_temperature_topic\":\"" + mqttTopic + "/ambient\",\"temperature_state_topic\":\"" + mqttTopic + "/setpoint\",\"temperature_command_topic\":\"" + mqttTopic + "/cmd/auto_setpoint\",\"mode_state_topic\":\"" + mqttTopic + "/climate/mode\",\"mode_command_topic\":\"" + mqttTopic + "/cmd/climate_mode\",\"modes\":[\"off\",\"auto\",\"heat\"],\"preset_modes\":[\"H1\",\"H2\",\"H3\",\"H4\",\"H5\",\"H6\"],\"preset_mode_state_topic\":\"" + mqttTopic + "/climate/preset\",\"preset_mode_command_topic\":\"" + mqttTopic + "/cmd/climate_preset\",\"min_temp\":5,\"max_temp\":40,\"temp_step\":1,\"unit_of_measurement\":\"°C\"," + device + "}";
+    payload = "{\"name\":\"Diesel Heater\",\"unique_id\":\"" + deviceName + "_climate\",\"current_temperature_topic\":\"" + mqttTopic + "/ambient\",\"temperature_state_topic\":\"" + mqttTopic + "/setpoint\",\"temperature_command_topic\":\"" + mqttTopic + "/cmd/auto_setpoint\",\"mode_state_topic\":\"" + mqttTopic + "/climate/mode\",\"mode_command_topic\":\"" + mqttTopic + "/cmd/climate_mode\",\"modes\":[\"off\",\"auto\",\"heat\"],\"preset_modes\":[\"none\",\"H1\",\"H2\",\"H3\",\"H4\",\"H5\",\"H6\"],\"preset_mode_state_topic\":\"" + mqttTopic + "/climate/preset\",\"preset_mode_command_topic\":\"" + mqttTopic + "/cmd/climate_preset\",\"min_temp\":5,\"max_temp\":40,\"temp_step\":1,\"unit_of_measurement\":\"°C\"," + device + "}";
     mqtt.publish(topic.c_str(), payload.c_str(), true); delay(5); yield();
 
     topic = "homeassistant/sensor/" + deviceName + "/task_status/config";
@@ -1187,7 +1187,7 @@ void publishMQTT() {
         mqtt.publish((mqttTopic + "/manual_setpoint/state").c_str(), "");
         
         mqtt.publish((mqttTopic + "/climate/mode").c_str(), "off");
-        mqtt.publish((mqttTopic + "/climate/preset").c_str(), "");
+        mqtt.publish((mqttTopic + "/climate/preset").c_str(), "none");
         
         mqtt.publish((mqttTopic + "/timer/state").c_str(), timerEnabled ? "ON" : "OFF");
         mqtt.publish((mqttTopic + "/timer_duration/state").c_str(), String(timerDurationMins).c_str());
@@ -1258,21 +1258,24 @@ void publishMQTT() {
             mqtt.publish((mqttTopic + "/auto_setpoint/state").c_str(), String(pendingAutoSetpointTarget).c_str());
         }
 
-        // Tłumaczenie stanu na specyfikację Home Assistant Climate
+// ── DEDYKOWANE STANY DLA KAFELKA CLIMATE ──
         String climateMode = "off";
         bool calcOff = isSwitchPending ? !pendingSwitchState : actualOff;
         
         if (!calcOff) {
             bool isAuto = isModePending ? pendingModeIsAuto : heaterStatus.autoMode;
-            climateMode = isAuto ? "auto" : "heat"; 
+            climateMode = isAuto ? "auto" : "heat"; // 'heat' (Grzanie) odpowiada trybowi Manual H1-H6
         }
         mqtt.publish((mqttTopic + "/climate/mode").c_str(), climateMode.c_str());
         
-        String currentPreset;
-        if (!isSetpointPending) {
-            currentPreset = "H" + String(pLevel);
-        } else {
-            currentPreset = "H" + String(pendingSetpointTarget);
+        // Zwracamy bieg H1-H6 TYLKO dla trybu "heat" (Manual). W trybie "auto" lub "off" HA dostaje "none" (Brak)
+        String currentPreset = "none";
+        if (climateMode == "heat") {
+            if (!isSetpointPending) {
+                currentPreset = "H" + String(pLevel);
+            } else {
+                currentPreset = "H" + String(pendingSetpointTarget);
+            }
         }
         mqtt.publish((mqttTopic + "/climate/preset").c_str(), currentPreset.c_str());
 
