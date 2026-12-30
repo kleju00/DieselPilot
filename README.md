@@ -1,4 +1,4 @@
-# Diesel Pilot (V1.10.1 Big Fork) 🔥
+# Diesel Pilot (V1.10.2 Big Fork) 🔥
 
 A full-featured, open-source ESP32-S3 controller for Chinese Diesel Heaters (Webasto clones). 
 This firmware intercepts, decodes, and mimics the 433MHz RF signals between the heater and its remote, bridging your heater to your local network and **Home Assistant**.
@@ -18,6 +18,10 @@ This firmware intercepts, decodes, and mimics the 433MHz RF signals between the 
 
 ## 📝 Changelog (V1.10.x)
 
+* **V1.10.2:**
+  * Synchronized OLED auto-sleep state with Home Assistant's `Screen` entity (`OFF` when auto-asleep after 15 min in `OFF`, automatically back `ON` on wake/start/error/command without modifying the saved NVS master preference).
+  * Added live `displayState` (`ON` / `DIM` / `SLEEP` / `OFF` / `OTA`) field to `/api/info`.
+  * Added extra V1 filter rejecting `b7 == b8` duplicate-byte glitch frames (e.g. `31 00 06 06`).
 * **V1.10.1:**
   * Full OLED sleep (`setPowerSave(1)`) after 15 minutes in `OFF` mode (dims at 10 min; wakes on heater start, command, error, OTA, or HA Screen control).
   * Fixed V1 ambient temperature calibration from `raw * 5 / 2 - 43` to `(raw - 15) * 2` (eliminates cold-weather undershoot and hot-weather overshoot across `-4°C` to `+34°C`).

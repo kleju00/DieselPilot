@@ -1,6 +1,6 @@
 /*
  * =======================================================================================
- *                            DIESEL PILOT — FIRMWARE V1.10.1
+ *                            DIESEL PILOT — FIRMWARE V1.10.2
  * =======================================================================================
  * Urządzenie:  Seeed Studio XIAO ESP32S3
  * Moduł RF:    CC1101 (SPI)
@@ -107,7 +107,7 @@ uint8_t displayBrightness = 255;
 // [3] OBIEKTY GLOBALNE I ZMIENNE
 // =======================================================================================
 
-String version = "1.10.1";
+String version = "1.10.2";
 
 // Główne obiekty
 WebServer server(80);
@@ -227,6 +227,8 @@ unsigned long frameCounterV1 = 0;
 // Wyświetlacz OLED - usypianie w trybie OFF
 unsigned long displayOffStartTime = 0;
 bool displayWasOff = false;
+bool displayAutoAsleep = false;
+bool displayDimmed = false;
 const unsigned long OLED_DIM_AFTER_MS   = 10 * 60 * 1000UL; // Przyciemnienie po 10 min w OFF
 const unsigned long OLED_SLEEP_AFTER_MS = 15 * 60 * 1000UL; // Całkowite uśpienie po 15 min w OFF
 
@@ -336,9 +338,26 @@ void updateTaskStatus(String msg, bool autoRevert = false) {
     }
 }
 
+bool isDisplayPhysicallyOn() {
+    return otaInProgress || (displayEnabled && !displayAutoAsleep);
+}
+
+const char* getDisplayStateName() {
+    if (otaInProgress)     return "OTA";
+    if (!displayEnabled)   return "OFF";
+    if (displayAutoAsleep) return "SLEEP";
+    if (displayDimmed)     return "DIM";
+    return "ON";
+}
+
 void wakeDisplay() {
     displayOffStartTime = millis();
     displayWasOff = (heaterStatus.state == STATE_OFF);
+    displayDimmed = false;
+    if (displayAutoAsleep) {
+        displayAutoAsleep = false;
+        needMqttUpdate = true;
+    }
 }
 
 int8_t calibrateAmbientTemp(int8_t rawTemp) {
@@ -527,6 +546,8 @@ void decodePacket_V1(byte* data) {
         bool validVolt = (b7 >= 0x04 && b7 <= 0x10); // 8V..32V
         bool validErr  = (b7 >= 0x61 && b7 <= 0x64); // kody błędów V1
         if (!validVolt && !validErr) return;
+        // Odrzuć duplikację bajtu b7->b8 (np. 31 00 06 06 bez bitu 7)
+        if (validVolt && b8 == b7 && (b8 & 0x80) == 0) return;
     }
 
     Serial.printf("RF V1: CMD=%02X SUB=%02X B7=%02X B8=%02X\n", cmd, sub, b7, b8);
@@ -1355,15 +1376,24 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
     }
     else if (topicStr == mqttTopic + "/cmd/display") {
         message.toUpperCase();
-        if (message == "ON") { displayEnabled = true; wakeDisplay(); }
-        else if (message == "OFF") displayEnabled = false;
+        if (message == "ON") {
+            displayEnabled = true;
+            displayAutoAsleep = false;
+            wakeDisplay();
+        } else if (message == "OFF") {
+            displayEnabled = false;
+            displayAutoAsleep = false;
+            displayDimmed = false;
+        }
 
         prefs.putBool("dispEnabled", displayEnabled);
         needMqttUpdate = true;
     }
     else if (topicStr == mqttTopic + "/cmd/display_brightness") {
         displayBrightness = (uint8_t)constrain(message.toInt(), 0, 255);
+        displayEnabled = true;
         wakeDisplay();
+        prefs.putBool("dispEnabled", displayEnabled);
         prefs.putUInt("dispBright", displayBrightness);
         needMqttUpdate = true;
     }
@@ -1713,7 +1743,7 @@ void publishMQTT(bool includeStatic) {
     char uptimeBuf[24];
     snprintf(uptimeBuf, sizeof(uptimeBuf), "%llu", getUptimeMinutes());
 
-    mqtt.publish((mqttTopic + "/display/state").c_str(), displayEnabled ? "ON" : "OFF");
+    mqtt.publish((mqttTopic + "/display/state").c_str(), isDisplayPhysicallyOn() ? "ON" : "OFF");
     mqtt.publish((mqttTopic + "/display/brightness").c_str(), String(displayBrightness).c_str());
     mqtt.publish((mqttTopic + "/uptime").c_str(), uptimeBuf);
     mqtt.publish((mqttTopic + "/wifi_signal").c_str(), String(rssi).c_str());
@@ -1746,6 +1776,8 @@ void publishMQTT(bool includeStatic) {
 void updateDisplay() {
 #if USE_OLED
     if (!displayEnabled && !otaInProgress) {
+        displayAutoAsleep = false;
+        displayDimmed = false;
         display.setPowerSave(1);
         return;
     }
@@ -1763,19 +1795,35 @@ void updateDisplay() {
 
         // Całkowite uśpienie ekranu OLED po 15 minutach w trybie OFF
         if (offElapsed >= OLED_SLEEP_AFTER_MS) {
+            if (!displayAutoAsleep) {
+                displayAutoAsleep = true;
+                displayDimmed = false;
+                needMqttUpdate = true; // Zsynchronizuj encję Screen w HA na OFF
+            }
             display.setPowerSave(1);
             return;
         }
 
+        if (displayAutoAsleep) {
+            displayAutoAsleep = false;
+            needMqttUpdate = true;
+        }
         display.setPowerSave(0);
         // Ściemnienie OLED po 10 minutach w trybie OFF (przed uśpieniem)
         if (offElapsed >= OLED_DIM_AFTER_MS) {
+            displayDimmed = true;
             display.setContrast(displayBrightness / 2);
         } else {
+            displayDimmed = false;
             display.setContrast(displayBrightness);
         }
     } else {
         displayWasOff = false;
+        displayDimmed = false;
+        if (displayAutoAsleep) {
+            displayAutoAsleep = false;
+            needMqttUpdate = true; // Zsynchronizuj encję Screen w HA na ON po wybudzeniu
+        }
         display.setPowerSave(0);
         display.setContrast(displayBrightness);
     }
@@ -2260,6 +2308,7 @@ void handleAPI_Info() {
     json += "\"wifiPercent\":" + String(wifiPct) + ",";
     json += "\"wifiReconnects\":" + String(wifiReconnectCount) + ",";
     json += "\"freeHeap\":" + String(ESP.getFreeHeap()) + ",";
+    json += "\"displayState\":\"" + String(getDisplayStateName()) + "\",";
     json += "\"mqtt\":\"" + String(mqttEnabled && mqtt.connected() ? "Connected" : "Disconnected") + "\",";
     json += "\"ota\":\"" + String(otaEnabled ? "Enabled" : "Disabled") + "\",";
     json += "\"uptime\":\"" + String(uptimeBuf) + "\",";
