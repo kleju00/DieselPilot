@@ -31,7 +31,7 @@
             text-shadow: 0 0 20px rgba(255, 107, 0, 0.3);
         }
 
-        /* Cloud status pill in header */
+        /* Status pills in header */
         .cloud-pill {
             display: inline-flex;
             align-items: center;
@@ -154,6 +154,7 @@
             box-shadow: 0 8px 20px rgba(255, 107, 0, 0.2);
         }
         button:active { transform: translateY(0); }
+        button:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
         button.danger {
             background: linear-gradient(135deg, rgba(211, 47, 47, 0.2), rgba(211, 47, 47, 0.1));
             border-color: rgba(211, 47, 47, 0.3);
@@ -226,7 +227,20 @@
         }
         .info strong { color: #ff6b00; }
 
-        /* ── CLOUD SPECIFIC STYLES ── */
+        .offline-banner {
+            display: none;
+            background: rgba(244, 67, 54, 0.15);
+            border: 1px solid rgba(244, 67, 54, 0.4);
+            color: #ff8a80;
+            border-radius: 12px;
+            padding: 12px 16px;
+            margin-bottom: 20px;
+            font-size: 0.9rem;
+            font-weight: 500;
+        }
+        .offline-banner.visible { display: block; }
+
+        /* ── OTA BOX & PROGRESS ── */
         .cloud-box {
             background: rgba(30, 30, 50, 0.6);
             border: 1px solid rgba(100, 120, 255, 0.2);
@@ -235,57 +249,21 @@
             margin-bottom: 16px;
         }
 
-        .cloud-device-id {
-            font-family: 'Courier New', monospace;
-            font-size: 1.8rem;
-            font-weight: 700;
-            color: #7b9fff;
-            letter-spacing: 2px;
-            text-align: center;
-            padding: 12px;
-            background: rgba(100, 120, 255, 0.05);
-            border-radius: 8px;
-            margin: 8px 0;
+        .progress-track {
+            width: 100%;
+            height: 12px;
+            background: rgba(255, 255, 255, 0.08);
+            border-radius: 6px;
+            overflow: hidden;
+            margin: 12px 0 8px;
+            display: none;
         }
-
-        .cloud-claim-code {
-            font-family: 'Courier New', monospace;
-            font-size: 2.2rem;
-            font-weight: 700;
-            color: #ff6b00;
-            letter-spacing: 6px;
-            text-align: center;
-            padding: 16px;
-            background: rgba(255, 107, 0, 0.05);
-            border: 1px dashed rgba(255, 107, 0, 0.3);
-            border-radius: 8px;
-            margin: 8px 0;
+        .progress-fill {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, #ff6b00, #ff9d47);
+            transition: width 0.2s;
         }
-
-        .cloud-step {
-            display: flex;
-            gap: 12px;
-            align-items: flex-start;
-            padding: 10px 0;
-            border-bottom: 1px solid rgba(255,255,255,0.05);
-        }
-        .cloud-step:last-child { border-bottom: none; }
-        .cloud-step-num {
-            width: 28px;
-            height: 28px;
-            min-width: 28px;
-            border-radius: 50%;
-            background: rgba(255, 107, 0, 0.15);
-            border: 1px solid rgba(255, 107, 0, 0.3);
-            color: #ff6b00;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-weight: 700;
-            font-size: 0.85rem;
-        }
-        .cloud-step-text { color: #ccc; font-size: 0.9rem; line-height: 1.5; }
-        .cloud-step-text strong { color: #e0e0e0; }
 
         .status-badge {
             display: inline-block;
@@ -358,8 +336,6 @@
             .tab { padding: 8px 4px; font-size: 0.75rem; }
             .settings-panel { margin-top: 20px; padding: 20px; }
             .settings-title { font-size: 1.3rem; }
-            .cloud-device-id { font-size: 1.3rem; }
-            .cloud-claim-code { font-size: 1.6rem; letter-spacing: 3px; }
             .form-row { grid-template-columns: 1fr; }
         }
     </style>
@@ -376,6 +352,10 @@
         <div class="settings-btn" id="settingsBtn" onclick="toggleSettings()">
             <span class="gear-icon">⚙️</span>
         </div>
+    </div>
+
+    <div class="offline-banner" id="offlineBanner">
+        ⚠️ Brak połączenia z kontrolerem ESP32 — ponawianie...
     </div>
 
     <!-- STATUS -->
@@ -453,11 +433,11 @@
                 <h2>🔗 Pairing</h2>
                 <select id="version">
                     <option value="V2">Protocol V2 (433.937 MHz)</option>
-                    <option value="V1">Protocol V1 (433.892 MHz)</option>
+                    <option value="V1">Protocol V1 (433.952 MHz)</option>
                 </select>
                 <input type="number" id="customFreq" placeholder="Custom Frequency (Hz) — optional">
                 <button onclick="autoPair()">🔍 AUTO PAIR</button>
-                <input type="text" id="manualAddr" placeholder="Manual Address (0xCA00445B)" style="margin-top:12px;">
+                <input type="text" id="manualAddr" placeholder="Manual Address (e.g. 0x19524B or 0xCA00445B)" style="margin-top:12px;">
                 <button onclick="manualPair()">✏️ MANUAL PAIR</button>
                 <div class="info"><strong>Current:</strong> <span id="currentAddr">Not paired</span></div>
             </div>
@@ -469,7 +449,7 @@
                 <h2>📡 WiFi Configuration</h2>
                 <input type="text" id="deviceName" placeholder="Hostname (e.g. DieselPilot)">
                 <input type="text" id="wifiSSID" placeholder="WiFi SSID">
-                <input type="password" id="wifiPass" placeholder="WiFi Password">
+                <input type="password" id="wifiPass" placeholder="WiFi Password (leave blank to keep saved)">
                 <button onclick="saveWiFi()">💾 SAVE &amp; REBOOT</button>
             </div>
         </div>
@@ -492,7 +472,7 @@
                 </div>
                 <div id="mqttAuthFields" style="display:none;">
                     <input type="text" id="mqttUser" placeholder="Username">
-                    <input type="password" id="mqttPass" placeholder="Password">
+                    <input type="password" id="mqttPass" placeholder="Password (leave blank to keep saved)">
                 </div>
                 <button onclick="saveMQTT()">💾 SAVE MQTT</button>
             </div>
@@ -512,8 +492,11 @@
                     </label>
                 </div>
 
-                <input type="password" id="otaPass" placeholder="OTA Password (leave blank = no password)" autocomplete="new-password">
-                <button onclick="saveOTA()">💾 SAVE &amp; REBOOT</button>
+                <input type="password" id="otaPass" placeholder="New OTA Password (leave blank to keep current)" autocomplete="new-password">
+                <div class="form-row">
+                    <button onclick="saveOTA(false)">💾 SAVE &amp; REBOOT</button>
+                    <button class="danger" onclick="saveOTA(true)" id="clearOtaPassBtn" style="display:none;">🔓 CLEAR PASSWORD</button>
+                </div>
 
                 <!-- Shown when OTA is ON -->
                 <div id="otaOnSection" style="display:none; margin-top:16px;">
@@ -526,10 +509,27 @@
                             <div id="otaStatusBadge" class="status-badge badge-ok">ON</div>
                         </div>
                         <div style="color:#888; font-size:0.85rem;">
-                            Upload firmware over WiFi using <strong>PlatformIO (espota)</strong> or the
-                            Arduino IDE network port. Use the same hostname/IP and OTA password.
+                            Upload firmware over WiFi using <strong>PlatformIO (espota)</strong>,
+                            Arduino IDE, or directly below via <strong>Web OTA</strong>.
                         </div>
                     </div>
+
+                    <!-- Web OTA Upload -->
+                    <div class="cloud-box">
+                        <div style="font-weight:600; color:#ff6b00; margin-bottom:12px;">🌐 Web OTA Upload (.bin)</div>
+                        <select id="webOtaTarget">
+                            <option value="fw">Firmware (firmware.bin)</option>
+                            <option value="fs">Filesystem / Web UI (littlefs.bin)</option>
+                        </select>
+                        <input type="file" id="webOtaFile" accept=".bin">
+                        <input type="password" id="webOtaPass" placeholder="OTA Password (required)" style="display:none;">
+                        <button onclick="uploadWebOta()" id="webOtaBtn" style="width:100%;">⬆ UPLOAD &amp; FLASH</button>
+                        <div class="progress-track" id="webOtaProgressTrack">
+                            <div class="progress-fill" id="webOtaProgressFill"></div>
+                        </div>
+                        <div id="webOtaStatus" style="font-size:0.85rem; color:#aaa; margin-top:6px;"></div>
+                    </div>
+
                     <div class="info" style="font-family:monospace; font-size:0.8rem;">
                         pio run -t upload --upload-port &lt;ip&gt;
                     </div>
@@ -538,7 +538,7 @@
                 <!-- Shown when OTA is OFF -->
                 <div id="otaOffSection">
                     <div class="info">
-                        Enable OTA to flash new firmware over WiFi (no USB cable needed).
+                        Enable OTA to flash new firmware over WiFi (PlatformIO espota or Web OTA).
                         Set a password to protect uploads.
                     </div>
                 </div>
@@ -564,6 +564,14 @@
                         <div class="status-value" style="font-size:1rem;" id="wifiMode">--</div>
                     </div>
                     <div class="status-item">
+                        <div class="status-label">WiFi Signal</div>
+                        <div class="status-value" style="font-size:1rem;" id="wifiSignal">--</div>
+                    </div>
+                    <div class="status-item">
+                        <div class="status-label">WiFi Reconnects</div>
+                        <div class="status-value" style="font-size:1rem;" id="wifiReconnects">--</div>
+                    </div>
+                    <div class="status-item">
                         <div class="status-label">MQTT</div>
                         <div class="status-value" style="font-size:1rem;" id="mqttStatus">--</div>
                     </div>
@@ -574,6 +582,10 @@
                     <div class="status-item">
                         <div class="status-label">Uptime</div>
                         <div class="status-value" style="font-size:1rem;" id="uptime">--</div>
+                    </div>
+                    <div class="status-item">
+                        <div class="status-label">Free Heap</div>
+                        <div class="status-value" style="font-size:1rem;" id="freeHeap">--</div>
                     </div>
                 </div>
                 <div class="form-row" style="margin-top:12px;">
@@ -587,106 +599,222 @@
 </div><!-- END SETTINGS OVERLAY -->
 
 <script>
+    let otaHasPassword = false;
+
+    function fmt(val) {
+        return (val === null || val === undefined || val === '') ? '--' : val;
+    }
+
+    function setOffline(isOffline) {
+        document.getElementById('offlineBanner').classList.toggle('visible', isOffline);
+    }
+
     // ── SETTINGS OVERLAY ──────────────────────────────────────────
     function toggleSettings() {
         const overlay = document.getElementById('settingsOverlay');
         const btn     = document.getElementById('settingsBtn');
         overlay.classList.toggle('active');
         btn.classList.toggle('active');
-        if(overlay.classList.contains('active')) updateOtaUI();
+        if (overlay.classList.contains('active')) {
+            loadConfig();
+            updateOtaUI();
+        }
     }
 
     document.getElementById('settingsOverlay').addEventListener('click', function(e) {
-        if(e.target === this) toggleSettings();
+        if (e.target === this) toggleSettings();
     });
 
     function switchTab(tab, el) {
         document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
         document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
-        if(el) el.classList.add('active');
+        if (el) el.classList.add('active');
         document.getElementById(tab).classList.add('active');
-        if(tab === 'ota') updateOtaUI();
+        if (tab === 'ota') updateOtaUI();
     }
 
-    // ── FORM HELPERS ──────────────────────────────────────────────
+    // ── FORM HELPERS & PRE-FILL ───────────────────────────────────
     function toggleMQTT() {
         document.getElementById('mqttAuthFields').style.display =
             document.getElementById('mqttAuth').checked ? 'block' : 'none';
     }
 
+    function loadConfig() {
+        fetch('/api/config')
+            .then(r => r.json())
+            .then(cfg => {
+                document.getElementById('deviceName').value  = cfg.deviceName || '';
+                document.getElementById('wifiSSID').value    = cfg.staSSID || '';
+                document.getElementById('wifiPass').value    = '';
+                document.getElementById('wifiPass').placeholder = cfg.hasStaPassword
+                    ? 'WiFi Password (saved — leave blank to keep)'
+                    : 'WiFi Password';
+
+                document.getElementById('mqttServer').value  = cfg.mqttServer || '';
+                document.getElementById('mqttPort').value    = cfg.mqttPort || 1883;
+                document.getElementById('mqttTopic').value   = cfg.mqttTopic || 'diesel';
+                document.getElementById('mqttAuth').checked  = !!cfg.mqttAuthEnabled;
+                document.getElementById('mqttUser').value    = cfg.mqttUser || '';
+                document.getElementById('mqttPass').value    = '';
+                document.getElementById('mqttPass').placeholder = cfg.hasMqttPassword
+                    ? 'Password (saved — leave blank to keep)'
+                    : 'Password';
+                toggleMQTT();
+
+                if (cfg.heaterVersion) {
+                    document.getElementById('version').value = cfg.heaterVersion;
+                }
+                document.getElementById('customFreq').value = cfg.customFrequency ? cfg.customFrequency : '';
+            })
+            .catch(() => {});
+    }
+
     // ── HEATER COMMANDS ───────────────────────────────────────────
     function sendCmd(cmd) {
-        fetch(`/api/cmd?c=${cmd}`).then(r => r.text()).then(() => updateStatus());
+        fetch(`/api/cmd?c=${encodeURIComponent(cmd)}`).then(r => r.text()).then(() => updateStatus());
     }
 
     // ── PAIRING ───────────────────────────────────────────────────
     function autoPair() {
         const version = document.getElementById('version').value;
         const freq    = document.getElementById('customFreq').value;
-        fetch(`/api/pair/auto?version=${version}&customFreq=${freq}`)
-            .then(r => r.text()).then(msg => alert(msg));
+        fetch(`/api/pair/auto?version=${encodeURIComponent(version)}&customFreq=${encodeURIComponent(freq)}`)
+            .then(r => r.text()).then(msg => { alert(msg); updateStatus(); });
     }
 
     function manualPair() {
         const addr    = document.getElementById('manualAddr').value;
         const version = document.getElementById('version').value;
         const freq    = document.getElementById('customFreq').value;
-        fetch(`/api/pair/manual?addr=${addr}&version=${version}&customFreq=${freq}`)
-            .then(r => r.text()).then(msg => alert(msg));
+        fetch(`/api/pair/manual?addr=${encodeURIComponent(addr)}&version=${encodeURIComponent(version)}&customFreq=${encodeURIComponent(freq)}`)
+            .then(r => r.text()).then(msg => { alert(msg); updateStatus(); });
     }
 
-    // ── WIFI / MQTT / OTA ─────────────────────────────────────────
+    // ── WIFI / MQTT / OTA (POST body — no passwords in URL) ───────
+    function postForm(url, data) {
+        const body = new URLSearchParams(data);
+        return fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: body.toString()
+        }).then(r => r.text());
+    }
+
     function saveWiFi() {
-        const name = document.getElementById('deviceName').value;
-        const ssid = document.getElementById('wifiSSID').value;
-        const pass = document.getElementById('wifiPass').value;
-        fetch(`/api/wifi?deviceName=${encodeURIComponent(name)}&ssid=${encodeURIComponent(ssid)}&pass=${encodeURIComponent(pass)}`)
-            .then(r => r.text()).then(msg => alert(msg));
+        postForm('/api/wifi', {
+            deviceName: document.getElementById('deviceName').value,
+            ssid: document.getElementById('wifiSSID').value,
+            pass: document.getElementById('wifiPass').value
+        }).then(msg => alert(msg));
     }
 
     function saveMQTT() {
-        const srv   = document.getElementById('mqttServer').value;
-        const port  = document.getElementById('mqttPort').value;
-        const topic = document.getElementById('mqttTopic').value;
-        const auth  = document.getElementById('mqttAuth').checked ? '1' : '0';
-        const user  = document.getElementById('mqttUser').value;
-        const pass  = document.getElementById('mqttPass').value;
-        fetch(`/api/mqtt?server=${encodeURIComponent(srv)}&port=${port}&topic=${encodeURIComponent(topic)}&authEnabled=${auth}&user=${encodeURIComponent(user)}&pass=${encodeURIComponent(pass)}`)
-            .then(r => r.text()).then(msg => alert(msg));
+        postForm('/api/mqtt', {
+            server: document.getElementById('mqttServer').value,
+            port: document.getElementById('mqttPort').value,
+            topic: document.getElementById('mqttTopic').value,
+            authEnabled: document.getElementById('mqttAuth').checked ? '1' : '0',
+            user: document.getElementById('mqttUser').value,
+            pass: document.getElementById('mqttPass').value
+        }).then(msg => alert(msg));
     }
 
     function rebootDevice() {
-        if(confirm('Reboot device?'))
+        if (confirm('Reboot device?'))
             fetch('/api/reboot').then(r => r.text()).then(msg => alert(msg));
     }
 
     function factoryReset() {
-        if(confirm('⚠️ FACTORY RESET — Erase ALL settings?'))
+        if (confirm('⚠️ FACTORY RESET — Erase ALL settings?'))
             fetch('/api/factory').then(r => r.text()).then(msg => alert(msg));
     }
 
     // ── OTA ───────────────────────────────────────────────────────
-    function saveOTA() {
-        const enabled = document.getElementById('otaToggle').checked ? '1' : '0';
-        const pass    = document.getElementById('otaPass').value;
-        fetch(`/api/ota/config?enabled=${enabled}&password=${encodeURIComponent(pass)}`)
-            .then(r => r.text()).then(msg => alert(msg));
+    function saveOTA(clearPass) {
+        postForm('/api/ota/config', {
+            enabled: document.getElementById('otaToggle').checked ? '1' : '0',
+            password: clearPass ? '' : document.getElementById('otaPass').value,
+            clearPass: clearPass ? '1' : '0'
+        }).then(msg => alert(msg));
     }
 
-    // Header pill — driven by the background status poll, never touches the toggle.
+    function uploadWebOta() {
+        const fileInput = document.getElementById('webOtaFile');
+        const target    = document.getElementById('webOtaTarget').value;
+        const statusEl  = document.getElementById('webOtaStatus');
+        const btn       = document.getElementById('webOtaBtn');
+        const track     = document.getElementById('webOtaProgressTrack');
+        const fill      = document.getElementById('webOtaProgressFill');
+
+        if (!fileInput.files || !fileInput.files.length) {
+            alert('Select a .bin file first.');
+            return;
+        }
+
+        const file = fileInput.files[0];
+        const pass = document.getElementById('webOtaPass').value;
+        if (otaHasPassword && !pass) {
+            alert('Enter OTA password.');
+            return;
+        }
+
+        const formData = new FormData();
+        formData.append('update', file, file.name);
+
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', `/api/ota/upload?target=${encodeURIComponent(target)}`, true);
+        if (pass) xhr.setRequestHeader('X-OTA-Password', pass);
+
+        btn.disabled = true;
+        track.style.display = 'block';
+        fill.style.width = '0%';
+        statusEl.textContent = 'Uploading ' + file.name + '...';
+
+        xhr.upload.onprogress = function(e) {
+            if (e.lengthComputable) {
+                const pct = Math.round((e.loaded / e.total) * 100);
+                fill.style.width = pct + '%';
+                statusEl.textContent = `Flashing... ${pct}% (${Math.round(e.loaded / 1024)} KB)`;
+            }
+        };
+
+        xhr.onload = function() {
+            btn.disabled = false;
+            if (xhr.status === 200) {
+                fill.style.width = '100%';
+                statusEl.textContent = xhr.responseText || 'Done! Rebooting...';
+                setTimeout(() => location.reload(), 6000);
+            } else {
+                statusEl.textContent = xhr.responseText || ('Error ' + xhr.status);
+            }
+        };
+
+        xhr.onerror = function() {
+            btn.disabled = false;
+            statusEl.textContent = 'Connection error during upload.';
+        };
+
+        xhr.send(formData);
+    }
+
     function setOtaPill(enabled) {
         const pill = document.getElementById('cloudHeaderPill');
         pill.textContent = enabled ? '⬆ OTA' : '⬆ OFF';
         pill.className   = enabled ? 'cloud-pill connected' : 'cloud-pill disabled';
     }
 
-    // Full sync of the OTA form — called only when the settings panel / tab opens,
-    // so the periodic poll can't revert the user's pending toggle choice.
     function updateOtaUI() {
         fetch('/api/ota/status')
             .then(r => r.json())
             .then(data => {
+                otaHasPassword = !!data.hasPassword;
                 document.getElementById('otaToggle').checked = data.enabled;
+                document.getElementById('otaPass').value = '';
+                document.getElementById('otaPass').placeholder = otaHasPassword
+                    ? 'New OTA Password (saved — leave blank to keep)'
+                    : 'OTA Password (leave blank = no password)';
+                document.getElementById('clearOtaPassBtn').style.display = otaHasPassword ? 'block' : 'none';
+                document.getElementById('webOtaPass').style.display = otaHasPassword ? 'block' : 'none';
 
                 const target = (data.hostname || 'dieselpilot') + '  (' + (data.ip || '--') + ')';
                 document.getElementById('otaTarget').textContent = target;
@@ -695,7 +823,7 @@
                 document.getElementById('otaOnSection').style.display  = data.enabled ? 'block' : 'none';
 
                 const badge = document.getElementById('otaStatusBadge');
-                badge.textContent = data.hasPassword ? '● ON · secured' : '● ON';
+                badge.textContent = otaHasPassword ? '● ON · secured' : '● ON';
                 badge.className   = 'status-badge badge-ok';
 
                 setOtaPill(data.enabled);
@@ -709,31 +837,38 @@
     // ── MAIN STATUS POLL ──────────────────────────────────────────
     function updateStatus() {
         fetch('/api/status')
-            .then(r => r.json())
+            .then(r => { if (!r.ok) throw new Error(); return r.json(); })
             .then(data => {
-                document.getElementById('state').textContent    = data.state;
-                document.getElementById('voltage').textContent  = data.voltage;
-                document.getElementById('ambient').textContent  = data.ambient;
-                document.getElementById('caseTemp').textContent = data.case;
-                document.getElementById('setpoint').textContent = data.setpoint;
-                document.getElementById('pump').textContent     = data.pump;
-                document.getElementById('mode').textContent     = data.mode;
-                document.getElementById('error').textContent    = data.errorName;
-                document.getElementById('currentAddr').textContent = data.addr;
-            });
+                setOffline(false);
+                document.getElementById('state').textContent       = fmt(data.state);
+                document.getElementById('voltage').textContent     = fmt(data.voltage);
+                document.getElementById('ambient').textContent     = fmt(data.ambient);
+                document.getElementById('caseTemp').textContent    = fmt(data.case);
+                document.getElementById('setpoint').textContent    = fmt(data.setpoint);
+                document.getElementById('pump').textContent        = fmt(data.pump);
+                document.getElementById('mode').textContent        = fmt(data.mode);
+                document.getElementById('error').textContent       = fmt(data.errorName);
+                document.getElementById('currentAddr').textContent = fmt(data.addr);
+            })
+            .catch(() => setOffline(true));
 
         fetch('/api/info')
-            .then(r => r.json())
+            .then(r => { if (!r.ok) throw new Error(); return r.json(); })
             .then(data => {
-                document.getElementById('ipAddr').textContent        = data.ip;
-                document.getElementById('wifiMode').textContent      = data.wifiMode;
-                document.getElementById('mqttStatus').textContent    = data.mqtt;
-                document.getElementById('otaInfoStatus').textContent  = data.ota;
-                document.getElementById('uptime').textContent        = data.uptime;
-                document.getElementById('fwVersion').textContent     = data.version;
-                // Keep the header pill live, but DON'T touch the OTA toggle here.
+                document.getElementById('ipAddr').textContent         = fmt(data.ip);
+                document.getElementById('wifiMode').textContent       = fmt(data.wifiMode);
+                document.getElementById('wifiSignal').textContent     = (data.rssi && data.rssi !== 0)
+                    ? `${data.rssi} dBm (${data.wifiPercent}%)` : '--';
+                document.getElementById('wifiReconnects').textContent = fmt(data.wifiReconnects);
+                document.getElementById('mqttStatus').textContent     = fmt(data.mqtt);
+                document.getElementById('otaInfoStatus').textContent  = fmt(data.ota);
+                document.getElementById('uptime').textContent         = fmt(data.uptime);
+                document.getElementById('freeHeap').textContent       = data.freeHeap
+                    ? `${Math.round(data.freeHeap / 1024)} KB` : '--';
+                document.getElementById('fwVersion').textContent      = fmt(data.version);
                 setOtaPill(data.ota === 'Enabled');
-            });
+            })
+            .catch(() => {});
     }
 
     // Initial load + polling

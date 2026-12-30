@@ -1,18 +1,33 @@
-# Diesel Pilot (V1.9.0 Big Fork) 🔥
+# Diesel Pilot (V1.10.1 Big Fork) 🔥
 
-A full-featured, open-source ESP32-based controller for Chinese Diesel Heaters (Webasto clones). 
+A full-featured, open-source ESP32-S3 controller for Chinese Diesel Heaters (Webasto clones). 
 This firmware intercepts, decodes, and mimics the 433MHz RF signals between the heater and its remote, bridging your heater to your local network and **Home Assistant**.
 
 ## ✨ Key Features
 
-* **Home Assistant Auto-Discovery:** Zero YAML configuration. The device automatically populates as a fully featured `Climate` (Thermostat) entity in HA.
-* **Native Thermostat Control:** Support for `Auto` (Target Temperature) and `Heat` (Manual H1-H6 gears via Presets) directly from a single HA Climate card.
-* **Auto-Off Hardware Timer:** Set a duration (30-360 minutes). The ESP32 will actively count down and safely shut down your heater, showing the live remaining time in HA.
-* **Temperature Smoothing:** Built-in 60-second Simple Moving Average (SMA) filter eliminates jumping, noisy temperature spikes typical of cheap Chinese thermistors.
+* **Rock-Solid Wi-Fi Watchdog:** Event-driven Wi-Fi supervision (`WiFi.onEvent`) with automatic reconnection, periodic full radio stack reset (without rebooting ESP32 or losing timers), automatic `AP+STA` fallback during router outages/power cuts, and instant mDNS/OTA/MQTT recovery once Wi-Fi returns.
+* **Hardware Reliability:** Built-in ESP32 Task Watchdog (30 s), CC1101 SPI MISO timeouts, and CC1101 RXFIFO errata protection (`IDLE` before FIFO read + strict V1 frame validation).
+* **Home Assistant Auto-Discovery:** Zero YAML configuration. Automatically populates a native `Climate` (Thermostat) entity, sensors, and diagnostic entities with proper LWT `availability_topic` and automatic refresh on Home Assistant restarts (`homeassistant/status`).
+* **Native Thermostat Control:** Support for `Auto` (Target Temperature) and `Heat` (Manual H1–H6 gears via Presets) directly from a single HA Climate card, backed by a **non-blocking multi-step RF command queue**.
+* **Auto-Off Hardware Timer:** Set a duration (30–360 minutes). The ESP32 actively counts down and safely shuts down your heater, showing the live remaining time in HA.
+* **Accurate V1 Temperature & SMA Smoothing:** Empirically calibrated V1 ambient temperature decoding (`T = (raw - 15) * 2`) combined with a Simple Moving Average (SMA) filter fed strictly by fresh RF samples.
 * **Smart NVM Memory:** Remembers your last valid temperature setpoint to prevent the UI from glitching to 0°C on reboot or signal loss.
 * **Optimistic UI Blocking:** Prevents command-spamming by locking the Home Assistant UI while waiting for the heater's physical RF acknowledgment.
-* **Advanced OLED Support:** Features screen burn-in protection (floating text), auto-dimming after 10 minutes of inactivity, and remote brightness control via MQTT.
-* **Over-The-Air (OTA) Updates:** Flash new firmware updates wirelessly over your local network.
+* **Advanced OLED Power Management:** Floating text anti-burn-in, auto-dimming after 10 minutes in `OFF`, **full display sleep after 15 minutes in `OFF`** (auto-wakes on start, command, error, OTA, or HA screen toggle), live OTA progress, and network status footer.
+* **Dual OTA Updates (espota + Web OTA):** Flash `firmware.bin` and `littlefs.bin` wirelessly via PlatformIO (`espota`) or directly from the built-in browser **Web OTA** uploader (`/api/ota/upload`).
+
+## 📝 Changelog (V1.10.x)
+
+* **V1.10.1:**
+  * Full OLED sleep (`setPowerSave(1)`) after 15 minutes in `OFF` mode (dims at 10 min; wakes on heater start, command, error, OTA, or HA Screen control).
+  * Fixed V1 ambient temperature calibration from `raw * 5 / 2 - 43` to `(raw - 15) * 2` (eliminates cold-weather undershoot and hot-weather overshoot across `-4°C` to `+34°C`).
+  * Fixed CC1101 RXFIFO byte-duplication errata (`SIDLE` before FIFO read + strict V1 frame validation, eliminating transient `0.0V` / corrupted-frame glitches).
+* **V1.10.0:**
+  * Added full Wi-Fi disconnect recovery state machine (`WiFi.onEvent`, soft reconnect every 15 s, full radio reset every 4th attempt, `WIFI_AP_STA` fallback after 3 min or failed boot, safety reboot after 15 min when idle).
+  * Made MQTT connection non-blocking (Wi-Fi guard, 3 s socket timeout, backoff) and added HA `availability_topic` + `homeassistant/status` birth handling.
+  * Replaced blocking `delay(600)` loops in `mqttCallback` with a non-blocking RF step queue.
+  * Added ESP32 Task Watchdog (TWDT), CC1101 SPI MISO timeouts, 64-bit uptime, and 100 ms V1 RX FIFO polling.
+  * Added Web OTA (`/api/ota/upload`) for both `firmware.bin` and `littlefs.bin`, live OLED OTA progress, `/api/config` form pre-fill, `POST` config saves, fixed trailing comma in `/api/ota/status`, fixed `null` display and V1 pairing address formatting in Web UI, and added Wi-Fi RSSI / reconnect counter / Free Heap diagnostics.
 
 ## 🛠️ Hardware Requirements
 
